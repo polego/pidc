@@ -1,52 +1,40 @@
-CSCI_DIR=.
-PRG=pidctest
-SRC_DIR=$(CSCI_DIR)/src
-INC_DIR=$(CSCI_DIR)/inc
-OBJ_DIR=$(CSCI_DIR)/obj
-LIB_DIR=$(CSCI_DIR)/lib
-EXE_DIR=$(CSCI_DIR)/bin
-DEP_DIR=$(CSCI_DIR)/.dep
+PRG = pidctest
+TST = pidcunit
 
-INCLUDE=-I$(INC_DIR) -I$(NTF_ROOT)/ntfp/inc -I$(NTF_ROOT)/nlog/inc -I$(NTF_ROOT)/mpack/inc
+OBJ_DIR = obj
+EXE_DIR = bin
 
-SRC_FILES= \
-pidc.c \
-main.c
+CFLAGS ?= -g -O2
+CFLAGS += -Wall -Wextra -std=c99
+CPPFLAGS += -Iinc -MMD -MP
+LDLIBS += -lm
 
-SRC=$(patsubst %.c, $(SRC_DIR)/%.c, $(SRC_FILES))
-OBJ=$(patsubst %.c, $(OBJ_DIR)/%.o, $(SRC_FILES))
+PRG_OBJ = $(OBJ_DIR)/pidc.o $(OBJ_DIR)/main.o
+TST_OBJ = $(OBJ_DIR)/pidc.o $(OBJ_DIR)/test_pidc.o
 
-CFLAGS=-g -Wall -std=gnu99 
-DFLAGS=-MT $@ -MMD -MP -MF $(DEP_DIR)/$*.Td
-LFLAGS=
+.PHONY: all test clean
 
-all: create_dir $(LIB) $(PRG)
+all: $(EXE_DIR)/$(PRG)
 
-$(LIB): $(OBJ)
-	ar ruv $(LIB_DIR)/$(LIB) $(OBJ)
-	ranlib $(LIB_DIR)/$(LIB)
-	chmod 755 $(LIB_DIR)/$(LIB)
+test: $(EXE_DIR)/$(TST)
+	./$(EXE_DIR)/$(TST)
 
-$(PRG): $(OBJ)
-	$(CC) -o $(EXE_DIR)/$(PRG) $(OBJ) $(CFLAGS) $(LFLAGS)
+$(EXE_DIR)/$(PRG): $(PRG_OBJ) | $(EXE_DIR)
+	$(CC) $(CFLAGS) $(LDFLAGS) -o $@ $^ $(LDLIBS)
+
+$(EXE_DIR)/$(TST): $(TST_OBJ) | $(EXE_DIR)
+	$(CC) $(CFLAGS) $(LDFLAGS) -o $@ $^ $(LDLIBS)
+
+$(OBJ_DIR)/%.o: src/%.c | $(OBJ_DIR)
+	$(CC) $(CPPFLAGS) $(CFLAGS) -c -o $@ $<
+
+$(OBJ_DIR)/%.o: test/%.c | $(OBJ_DIR)
+	$(CC) $(CPPFLAGS) $(CFLAGS) -c -o $@ $<
+
+$(OBJ_DIR) $(EXE_DIR):
+	mkdir -p $@
 
 clean:
-	rm -f $(EXE_DIR)/$(PRG) $(OBJ) $(LIB_DIR)/* *~ $(LIB_DIR)/*~ $(SRC_DIR)/*~ $(INC_DIR)/*~
+	rm -rf $(OBJ_DIR) $(EXE_DIR)
 
-$(OBJ_DIR)/%.o: $(SRC_DIR)/%.c $(DEP_DIR)/$*.d
-	$(CC) -c -o $@ $< $(DFLAGS) $(CFLAGS) $(INCLUDE)
-	@mv -f $(DEP_DIR)/$*.Td $(DEP_DIR)/$*.d && touch $@
-
-$(DEP_DIR)/$*.d: ;
-.PRECIOUS: $(DEP_DIR)/$*.d
-
-.PHONY: create_dir
-create_dir:
-	mkdir -p $(OBJ_DIR)
-	mkdir -p $(EXE_DIR)
-	mkdir -p $(LIB_DIR)
-	mkdir -p $(DEP_DIR)
-
-#include dependencies
-include $(wildcard $(patsubst %,$(DEP_DIR)/%,$(basename $(SRC))))
-
+-include $(wildcard $(OBJ_DIR)/*.d)

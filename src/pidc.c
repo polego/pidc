@@ -1,34 +1,70 @@
 /*
- * crc_16.c
+ * pidc.c
  *
- * All rights reserved, Copyright Ogelop AB
+ * Copyright (c) 2022-2026 Ogelop AB
+ * SPDX-License-Identifier: MIT
  *
- * Created on: Feb 11, 2021
+ * Created on: Jun 21, 2022
  *     Author: Niclas Wahllöf
  *
  */
 
-#include <stdlib.h>
+#include <math.h>
 #include "pidc.h"
 
-static long double value_adjusted;
-static long double prev_err = 0.0;
-static long double Ts = 1.0 / 1.0; // Sample time = 1/period
-static long double K = 0.2;
-static long double Ti = 320.0;
-static long double Td = 3.0;
+static double clamp(double value, double min, double max) {
+  if (value < min) return min;
+  if (value > max) return max;
+  return value;
+}
 
+void pidc_reset(pidc_t *pid) {
+  pid->output = 0.0;
+  pid->integral = 0.0;
+  pid->prev_err = 0.0;
+  pid->started = false;
+}
+
+void pidc_init(pidc_t *pid) {
+  pid->K = 0.2;
+  pid->Ti = 320.0;
+  pid->Td = 1.0;
+  pid->Ts = 1.0;
+  pid->integral_max = INT32_MAX;
+  pid->out_min = INT32_MIN;
+  pid->out_max = INT32_MAX;
+  pidc_reset(pid);
+}
+
+int32_t pidc_update(pidc_t *pid, int32_t value) {
+  // Start from the first value instead of from 0
+  if (!pid->started) {
+    pid->output = value;
+    pid->started = true;
+  }
+
+  // The error is the previous output compared with the new input
+  double err = pid->output - value;
+
+  if (pid->Ti > 0.0) {
+    pid->integral += pid->Ts / pid->Ti * err;
+    pid->integral = clamp(pid->integral, -pid->integral_max, pid->integral_max);
+  }
+  double derivative = pid->Td / pid->Ts * (err - pid->prev_err);
+  pid->prev_err = err;
+
+  pid->output = clamp(value + pid->K * (err + pid->integral + derivative),
+                      pid->out_min, pid->out_max);
+  return (int32_t)llround(pid->output);
+}
 
 int32_t pidc_adjust(int32_t value) {
-  long double err = 0.0;
-  long double integral_part = 0.0;
-  long double derivative_part = 0.0;
+  static pidc_t pid;
+  static bool initialized = false;
 
-  // Use a PID controller to adjust value
-  err = value_adjusted - value;
-  integral_part += Ts / Ti * err;
-  derivative_part =  Td / Ts * (err - prev_err);
-  value_adjusted = value + K * (err + integral_part + derivative_part);
-  prev_err = err;
-  return (int32_t)value_adjusted;
+  if (!initialized) {
+    pidc_init(&pid);
+    initialized = true;
+  }
+  return pidc_update(&pid, value);
 }
